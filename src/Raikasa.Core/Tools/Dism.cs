@@ -25,6 +25,7 @@ public static partial class Dism
         _ => ToolResult.Failed($"It stopped with error {ErrorCodes.Format(exitCode)}.", exitCode, KnownIssues.FromHResult(exitCode)),
     };
 
-    [GeneratedRegex(@"^\[[= ]*(\d{1,3}[.,]\d)%[= ]*\]")]
+    // [0-9], not \d: \d also matches the digits of other scripts, which double.Parse refuses.
+    [GeneratedRegex(@"^\[[= ]*([0-9]{1,3}[.,][0-9])%[= ]*\]")]
     private static partial Regex ProgressPattern();
 }
