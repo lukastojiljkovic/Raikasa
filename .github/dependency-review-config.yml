@@ -36,6 +36,13 @@ allow-licenses:
   - 'LicenseRef-Microsoft-WindowsAppSDK'
   - 'LicenseRef-Microsoft-WindowsSDK-BuildTools'
 
+# Packages the review does not judge by licence (dependency_review_exceptions), each with its reason above it; no licence class is widened.
+allow-dependencies-licenses:
+  # protobuf 6.33.6 in Semgrep's pinned tree (.github/ci-tools/uv.lock): a CI tool only, not shipped; its licence expression names LicenseRef-scancode-protobuf, which the review's list cannot hold.
+  - 'pkg:pypi/protobuf'
+  # typing-extensions 4.16.0 in Semgrep's pinned tree (.github/ci-tools/uv.lock): a CI tool only, not shipped; its licence is Python-2.0.1, which the review's list does not name.
+  - 'pkg:pypi/typing-extensions'
+
 # Denied components (PG-D31): codecs whose patent holders or pools license them.
 deny-packages:
   - 'pkg:cargo/openh264'

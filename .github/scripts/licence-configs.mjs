@@ -104,7 +104,7 @@ export function compilePolicy(p) {
   if (!isObject(p.licence_refs ?? {}) || !Object.values(p.licence_refs ?? {}).every((r) => isObject(r) && strings(r.requires ?? []))) {
     fail("licence_refs maps each LicenseRef id to { meaning, requires: [fields] }");
   }
-  for (const k of ["class_overrides", "lgpl_dynamic", "clarifications", "platform", "denied_components", "denied_features", "own_sources", "allow_ghsas"]) {
+  for (const k of ["class_overrides", "lgpl_dynamic", "clarifications", "platform", "denied_components", "denied_features", "own_sources", "allow_ghsas", "dependency_review_exceptions"]) {
     if (!Array.isArray(p[k] ?? [])) fail(`${k} must be a list`);
   }
   // Advisories the dependency review accepts: each names its reason on one line and the date it is reviewed again.
@@ -150,6 +150,7 @@ export function compilePolicy(p) {
     deniedFeatures: p.denied_features ?? [],
     ownSources: p.own_sources ?? [],
     allowGhsas: p.allow_ghsas ?? [],
+    dependencyReviewExceptions: p.dependency_review_exceptions ?? [],
     generate: p.generate,
     problems: [],
   };
@@ -222,6 +223,21 @@ export function compilePolicy(p) {
     if (!/^GPL-3\.0-or-later( WITH [A-Za-z0-9.+-]+)?$/.test(o.licence)) {
       policy.problems.push(`own_sources ${o.source} names ${o.licence}: Luka's own crates are GPL-3.0-or-later, optionally WITH an exception (licensing.md §0)`);
     }
+  }
+
+  // Packages the dependency review does not judge by licence: a CI tool's pinned tree, never shipped, can hold an
+  // expression that the review's list cannot (an id it does not know). Each is named by package, so no licence class
+  // is widened and every other package still has to pass.
+  const reviewExempt = new Set();
+  const judgedElsewhere = new Set([...policy.classOverrides.map((o) => purl(o.ecosystem, o.package)), ...policy.ownSources.flatMap((o) => o.crates.map((n) => purl(o.ecosystem, n)))]);
+  for (const e of policy.dependencyReviewExceptions) {
+    if (!isObject(e) || !ECOSYSTEMS.includes(e.ecosystem) || typeof e.package !== "string" || !e.package.trim() || typeof e.why !== "string" || !e.why.trim() || /[\r\n]/.test(e.why)) {
+      fail(`a dependency_review_exceptions entry needs ecosystem (${ECOSYSTEMS.join("|")}), package and why (one line): ${JSON.stringify(e)}`);
+    }
+    const id = purl(e.ecosystem, e.package);
+    if (reviewExempt.has(id)) fail(`${e.package} is listed twice in dependency_review_exceptions`);
+    if (judgedElsewhere.has(id)) fail(`${e.package} is in dependency_review_exceptions and also in class_overrides or own_sources: it is already in allow-dependencies-licenses`);
+    reviewExempt.add(id);
   }
 
   // The policy may not contradict itself or carry an entry its own lists refuse.
@@ -466,6 +482,26 @@ export function purl(ecosystem, name) {
   return `pkg:${type}/${(ecosystem === "pypi" ? lower(name).replace(/[-_.]+/g, "-") : name).replace(/^@/, "%40")}`;
 }
 
+// One allow-dependencies-licenses list (a key may appear once): the packages judged as another class or admitted by source,
+// then the review exceptions, each with its reason as a comment above its purl.
+function allowDependenciesLicenses(policy, y) {
+  const judged = [...policy.classOverrides.map((o) => purl(o.ecosystem, o.package)), ...policy.ownSources.flatMap((o) => o.crates.map((n) => purl(o.ecosystem, n)))];
+  const exceptions = policy.dependencyReviewExceptions;
+  if (!judged.length && !exceptions.length) return [];
+  const comments = [
+    ...(judged.length ? ["Packages judged as another class (class_overrides); the licence job judges them there."] : []),
+    ...(judged.length && policy.ownSources.length ? ["Luka's own crates from his own repositories (own_sources); cargo-deny admits them by source."] : []),
+    ...(exceptions.length ? ["Packages the review does not judge by licence (dependency_review_exceptions), each with its reason above it; no licence class is widened."] : []),
+  ];
+  return [
+    "",
+    ...comments.map((c) => `# ${c}`),
+    "allow-dependencies-licenses:",
+    ...judged.map((x) => `  - ${y(x)}`),
+    ...exceptions.flatMap((e) => [`  # ${e.why}`, `  - ${y(purl(e.ecosystem, e.package))}`]),
+  ];
+}
+
 function renderDependencyReview(policy) {
   const y = (s) => `'${String(s).replaceAll("'", "''")}'`;
   const list = (k, items, comment) => (items.length ? ["", ...comment.map((c) => `# ${c}`), `${k}:`, ...items.map((x) => `  - ${y(x)}`)] : []);
@@ -477,14 +513,7 @@ function renderDependencyReview(policy) {
       "the gate over the whole tree.",
     ]),
     ...list("allow-licenses", toolList(policy, "L"), [`Class L of profile ${policy.profile}.`]),
-    ...list(
-      "allow-dependencies-licenses",
-      [...policy.classOverrides.map((o) => purl(o.ecosystem, o.package)), ...policy.ownSources.flatMap((o) => o.crates.map((n) => purl(o.ecosystem, n)))],
-      [
-        "Packages judged as another class (class_overrides); the licence job judges them there.",
-        ...(policy.ownSources.length ? ["Luka's own crates from his own repositories (own_sources); cargo-deny admits them by source."] : []),
-      ],
-    ),
+    ...allowDependenciesLicenses(policy, y),
     ...list(
       "deny-packages",
       policy.deniedComponents.flatMap((d) => ECOSYSTEMS.flatMap((e) => (d[e] ?? []).map((n) => purl(e, n)))),

@@ -27,7 +27,7 @@ const SHA = "b".repeat(64);
 // case. A case that needs one passes it through `extra` (B0-U01). The `rust` settings are per-repository too (a
 // second target, a git source, an ignored advisory), so they start from the template's one target and no exception.
 const RUST = { ...structuredClone(TEMPLATE.rust), targets: ["x86_64-pc-windows-gnullvm"], allow_git: [], advisories_ignore: [] };
-const policyFor = (profile = "gpl", extra = {}) => ({ ...structuredClone(TEMPLATE), profile, generate: OUTPUTS, own_sources: [], clarifications: [], class_overrides: [], lgpl_dynamic: [], allow_ghsas: [], rust: structuredClone(RUST), ...extra });
+const policyFor = (profile = "gpl", extra = {}) => ({ ...structuredClone(TEMPLATE), profile, generate: OUTPUTS, own_sources: [], clarifications: [], class_overrides: [], lgpl_dynamic: [], allow_ghsas: [], dependency_review_exceptions: [], rust: structuredClone(RUST), ...extra });
 const PLACEHOLDER_PROFILE = `{{${"tpl:LICENCE_PROFILE"}}}`; // built at run time so this file carries no placeholder of its own
 
 function repo(policy) {
@@ -289,6 +289,68 @@ test("a malformed allow_ghsas entry is refused as a malformed policy, and nothin
       const g = r.gen(mode);
       assert.equal(g.code, 2, `${mode}: ${g.out}`);
       assert.match(g.out, /an allow_ghsas entry needs id/);
+    }
+    assert.ok(!existsSync(join(r.dir, ".github", "dependency-review-config.yml")), "nothing is written");
+  } finally {
+    r.cleanup();
+  }
+});
+
+const EXCEPTION = { ecosystem: "pypi", package: "typing-extensions", why: "a CI tool's pinned tree, not shipped; its licence id is not on the review's list." };
+
+test("dependency_review_exceptions reach the dependency review as purls in the one allow-dependencies-licenses list, each with its reason above it, and widen no licence list", () => {
+  const none = render(compilePolicy(policyFor("gpl")))[".github/dependency-review-config.yml"];
+  assert.doesNotMatch(none, /allow-dependencies-licenses/, "an empty list must leave the config as it was");
+  const only = render(compilePolicy(policyFor("gpl", { dependency_review_exceptions: [EXCEPTION, { ecosystem: "pypi", package: "protobuf", why: "second." }] })));
+  const config = only[".github/dependency-review-config.yml"];
+  assert.match(
+    config,
+    /\n# Packages the review does not judge by licence \(dependency_review_exceptions\), each with its reason above it; no licence class is widened\.\nallow-dependencies-licenses:\n {2}# a CI tool's pinned tree, not shipped; its licence id is not on the review's list\.\n {2}- 'pkg:pypi\/typing-extensions'\n {2}# second\.\n {2}- 'pkg:pypi\/protobuf'\n/,
+  );
+  assert.doesNotMatch(config, /judged as another class/, "the class_overrides comment belongs to class_overrides only");
+  assert.equal(config.match(/^allow-dependencies-licenses:/gm).length, 1, "a YAML key may appear once");
+  const listOf = (text) => /^allow-licenses:\n((?: {2}- .*\n)+)/m.exec(text)[1];
+  assert.equal(listOf(config), listOf(none), "the allowed licences are the same with and without the exceptions");
+  for (const [path, text] of Object.entries(only)) {
+    if (path !== ".github/dependency-review-config.yml") assert.doesNotMatch(text, /typing-extensions|protobuf/, `${path} must not carry an exception`);
+  }
+  // Beside class_overrides: one list, the overrides first.
+  const both = render(
+    compilePolicy(policyFor("gpl", { class_overrides: [{ ecosystem: "cargo", package: "some-font-crate", class: "F", why: "bundles OFL fonts" }], dependency_review_exceptions: [EXCEPTION] })),
+  )[".github/dependency-review-config.yml"];
+  assert.match(both, /\nallow-dependencies-licenses:\n {2}- 'pkg:cargo\/some-font-crate'\n {2}# a CI tool's pinned tree[^\n]*\n {2}- 'pkg:pypi\/typing-extensions'\n/);
+  assert.equal(both.match(/^allow-dependencies-licenses:/gm).length, 1);
+});
+
+test("a malformed dependency_review_exceptions entry is refused as a malformed policy, and nothing is written", () => {
+  const bad = {
+    "no ecosystem": { package: "protobuf", why: "w" },
+    "an ecosystem that is not known": { ecosystem: "gem", package: "protobuf", why: "w" },
+    "no package": { ecosystem: "pypi", why: "w" },
+    "a package of spaces": { ecosystem: "pypi", package: "  ", why: "w" },
+    "no reason": { ecosystem: "pypi", package: "protobuf" },
+    "a reason on two lines": { ecosystem: "pypi", package: "protobuf", why: "first\nsecond" },
+    "a bare name in place of an entry": "protobuf",
+  };
+  for (const [what, entry] of Object.entries(bad)) {
+    assert.throws(() => compilePolicy(policyFor("gpl", { dependency_review_exceptions: [entry] })), /a dependency_review_exceptions entry needs ecosystem/, what);
+  }
+  assert.throws(
+    () => compilePolicy(policyFor("gpl", { dependency_review_exceptions: [EXCEPTION, { ...EXCEPTION, package: "Typing_Extensions" }] })),
+    /Typing_Extensions is listed twice in dependency_review_exceptions/,
+    "PyPI names are the same package whatever the case or separator",
+  );
+  assert.throws(
+    () => compilePolicy(policyFor("gpl", { class_overrides: [{ ecosystem: "pypi", package: "typing-extensions", class: "F", why: "w" }], dependency_review_exceptions: [EXCEPTION] })),
+    /typing-extensions is in dependency_review_exceptions and also in class_overrides or own_sources/,
+  );
+  assert.throws(() => compilePolicy(policyFor("gpl", { dependency_review_exceptions: {} })), /dependency_review_exceptions must be a list/);
+  const r = repo(policyFor("gpl", { dependency_review_exceptions: [{ ...EXCEPTION, why: "" }] }));
+  try {
+    for (const mode of ["--write", "--check"]) {
+      const g = r.gen(mode);
+      assert.equal(g.code, 2, `${mode}: ${g.out}`);
+      assert.match(g.out, /a dependency_review_exceptions entry needs ecosystem/);
     }
     assert.ok(!existsSync(join(r.dir, ".github", "dependency-review-config.yml")), "nothing is written");
   } finally {

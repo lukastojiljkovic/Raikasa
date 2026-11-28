@@ -21,6 +21,7 @@
     "denied_features (PG-D6, PG-D31): crate features that must stay off. Generated into deny.toml [[bans.features]].",
     "own_sources (S-27; licensing.md §0, §3.3, §3.16): { ecosystem: cargo, source (the https git URL of the repository), crates: [names], licence, why }. Luka's own crates fetched from another of his repositories: the S-27 kit crates (`kit-*`) from their shared home and the S-01 crate once it leaves PerfWindow. They are admitted by source, not by licence: each source joins rust.allow_git, and each crate gets its own exception for its licence in deny.toml, about.toml and the dependency review, while class L stays as the profile has it. In a gpl-le program they are covered by that program's own §7 permission (PW-D12, IN-D13), which is why profile_reasons' rule against third-party GPL code does not apply to them (inference, the S-27 licensing rule of 2026-11-18). Only the gpl and gpl-le profiles take them, and the licence must be GPL-3.0-or-later (optionally WITH an exception). Never list a third party's crate here.",
     "allow_ghsas: { id (GHSA-xxxx-xxxx-xxxx), reason (one line), until (YYYY-MM-DD) }. Advisories that the dependency review accepts, generated into allow-ghsas of dependency-review-config.yml with the reason and date as a comment above each. Use it only for an advisory in a tool's own pinned dependency that no release avoids and whose code path the job never runs; the same advisory is accepted in osv-scanner.toml until the same date, so one review date covers both, and licence-configs.test.mjs fails when the two lists differ in an id, a reason or a date. Empty is the normal state.",
+    "dependency_review_exceptions: { ecosystem, package, why (one line) }. A package that the dependency review does not judge by licence, generated into allow-dependencies-licenses of dependency-review-config.yml as its purl, with the reason as a comment above it. Use it only for a package of a CI tool's own pinned tree that is never shipped and whose licence expression holds an id the review's list cannot hold. It names the package, so the allowed licences are not widened and every other package still has to pass. Empty is the normal state.",
     "rust: settings that only deny.toml and about.toml use: build targets (PG-D10), RustSec advisories ignored with { id, reason } (each names the condition that retires it), and allowed git sources.",
     "generate: the files licence-configs.mjs writes and checks; delete the entries this repository's stacks do not use."
   ],
@@ -353,6 +354,18 @@
       "id": "GHSA-238p-pmpm-9mq7",
       "reason": "katex 0.16.47 in the docs lint tool: KaTeX's renderer is never called; markdownlint only parses the Markdown.",
       "until": "2027-01-15"
+    }
+  ],
+  "dependency_review_exceptions": [
+    {
+      "ecosystem": "pypi",
+      "package": "protobuf",
+      "why": "protobuf 6.33.6 in Semgrep's pinned tree (.github/ci-tools/uv.lock): a CI tool only, not shipped; its licence expression names LicenseRef-scancode-protobuf, which the review's list cannot hold."
+    },
+    {
+      "ecosystem": "pypi",
+      "package": "typing-extensions",
+      "why": "typing-extensions 4.16.0 in Semgrep's pinned tree (.github/ci-tools/uv.lock): a CI tool only, not shipped; its licence is Python-2.0.1, which the review's list does not name."
     }
   ],
   "rust": {
