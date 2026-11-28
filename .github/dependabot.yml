@@ -80,35 +80,6 @@ updates:
       - dependency-name: "dotnet-sdk"
         update-types: ["version-update:semver-major"]
 
-  # The CI tools: the locked Semgrep tree in .github/ci-tools/ and markdownlint-cli2 in
-  # .github/docs-tools/. "ci(deps)" because they run only in CI.
-  - package-ecosystem: uv
-    directory: /.github/ci-tools
-    schedule:
-      interval: weekly
-      day: monday
-    cooldown:
-      default-days: 5
-      semver-major-days: 14
-    commit-message:
-      prefix: ci
-      include: scope
-    groups:
-      ci-tools:
-        patterns: ["*"]
-
-  - package-ecosystem: npm
-    directory: /.github/docs-tools
-    schedule:
-      interval: weekly
-      day: monday
-    cooldown:
-      default-days: 5
-      semver-major-days: 14
-    commit-message:
-      prefix: ci
-      prefix-development: ci
-      include: scope
-    groups:
-      docs-tools:
-        patterns: ["*"]
+  # The CI tools under .github/ have no block: the locked Semgrep tree in .github/ci-tools/ and markdownlint-cli2 in
+  # .github/docs-tools/. Dependabot cannot open a pull request for a file under .github/ outside github-actions (400
+  # "invalid or unauthorized changes"), so they are bumped by hand, within the cooldown (5 days; 14 for a major).
