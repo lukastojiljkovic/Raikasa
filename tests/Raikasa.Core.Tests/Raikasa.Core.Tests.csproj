@@ -19,6 +19,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\$(ProductName).Core\$(ProductName).Core.csproj" />
+    <!-- The harness of the elevated integration job; its decision logic is tested here, where no test elevates. -->
+    <ProjectReference Include="..\$(ProductName).Elevated\$(ProductName).Elevated.csproj" />
   </ItemGroup>
 
 </Project>

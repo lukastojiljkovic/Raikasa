@@ -1,0 +1,154 @@
+# The elevated integration job: the installed worker, run over its real pipe by a harness that acts as the app window.
+#
+# GitHub's Windows runners "run as administrators with User Account Control (UAC) disabled", so the worker starts
+# elevated without a prompt. The job installs the built installer silently, then tests/<name>.Elevated opens the pipe,
+# starts the installed worker and sends tool ids: the five tools of the subset must succeed, and the id of a user tool
+# must be refused. Where every other tool runs is fixed per tool in the program's records.
+#
+# Called from ci.yml after the package job, whose installer artifact it installs. Started by hand, it takes a released
+# build and optionally one tool id, to rerun a red row against that release. No harden-runner step: none runs on
+# Windows (its free tier allows audit mode only there; check-hygiene.mjs).
+#
+# The product name is not spelled here: the product action reads it from Directory.Build.props.
+
+name: Elevated integration
+
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: A release tag whose installer is used instead of this run's package artifact, such as v2.0.0
+        type: string
+        default: ""
+      tool_id:
+        description: One tool id to run alone; empty runs the whole job
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: The release whose installer is installed, such as v2.0.0 (its checksum file is verified)
+        type: string
+        required: true
+      tool_id:
+        description: One tool id to run alone; empty runs the whole job
+        type: string
+        default: ""
+
+permissions: {}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  GH_TELEMETRY: "0"
+  POWERSHELL_TELEMETRY_OPTOUT: "1"
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  elevated:
+    name: Elevated integration
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      TOOL_ID: ${{ inputs.tool_id }}
+    steps:
+      - name: Check the inputs
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^(v[0-9]+\.[0-9]+\.[0-9]+)?$') { throw 'release_tag must look like v2.0.0.' }
+          if ($env:TOOL_ID -notmatch '^[a-z0-9-]*$') { throw 'tool_id must be a tool id such as time-sync.' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\a3a" | Out-Null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/product # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/ (rhysd/actionlint#711)
+      - name: Build the harness
+        run: |
+          $project = "tests/$env:PRODUCT.Elevated/$env:PRODUCT.Elevated.csproj"
+          dotnet restore $project --locked-mode
+          dotnet publish $project -c Release --no-restore -o artifacts/elevated
+          if ($LASTEXITCODE) { throw 'The harness did not build.' }
+
+      # The installer of this run's package job, or the one of a release.
+      - name: Get this run's installer
+        if: ${{ inputs.release_tag == '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: installer
+      - name: Get the installer of the release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --pattern '*-Setup.exe' --pattern '*-Setup.exe.sha256' --dir installer
+          if ($LASTEXITCODE) { throw "No installer could be downloaded from release $env:RELEASE_TAG." }
+          $setup = @(Get-ChildItem installer -Filter '*-Setup.exe')
+          if ($setup.Count -ne 1) { throw "Expected one installer in release $env:RELEASE_TAG, found $($setup.Count)." }
+          $expected = ((Get-Content -LiteralPath "$($setup[0].FullName).sha256" -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup[0].FullName).Hash
+          if ($actual -ne $expected) { throw "$($setup[0].Name) has SHA-256 $actual; its checksum file says $expected." }
+          Write-Host "$($setup[0].Name): SHA-256 $actual matches its checksum file."
+
+      - name: Install silently
+        run: |
+          $setup = @(Get-ChildItem installer -Filter '*.exe')
+          if ($setup.Count -ne 1) { throw "Expected one installer, found $($setup.Count)." }
+          $install = Start-Process $setup[0].FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($install.ExitCode) { throw "Setup failed with exit code $($install.ExitCode)." }
+          # The installed executable, from the uninstall entry that Setup wrote.
+          $entry = Get-ItemProperty -LiteralPath 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{C702E743-6E7D-4276-9FDB-DB7B6FFC181A}_is1'
+          $exe = ($entry.DisplayIcon -replace ',\d+$', '').Trim('"')
+          if (-not (Test-Path -LiteralPath $exe)) { throw 'Setup did not leave an executable behind.' }
+          "APP_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # Read-only records for the first runs of this job.
+      - name: Record App Installer for the runner account
+        shell: powershell
+        run: |
+          $lines = [System.Collections.Generic.List[string]]::new()
+          try {
+            $found = @(Get-AppxPackage -Name Microsoft.DesktopAppInstaller)
+            $lines.Add("app-installer: registered for the runner account = $($found.Count -gt 0)")
+            foreach ($package in $found) { $lines.Add("app-installer: $($package.PackageFullName) status=$($package.Status)") }
+          } catch {
+            $lines.Add("app-installer: the query failed: $($_.Exception.GetType().Name): $($_.Exception.Message)")
+          }
+          $lines | ForEach-Object { Write-Host $_ }
+          $text = "### App Installer`n`n``````text`n$($lines -join "`n")`n``````"
+          Set-Content -LiteralPath "$env:RUNNER_TEMP\a3a\app-installer.md" -Value $text -Encoding utf8
+      - name: Record the Windows Time service
+        run: |
+          try { Get-Service W32Time | Format-List Name, Status, StartType | Out-String | Write-Host }
+          catch { Write-Host "w32time: $($_.Exception.Message)" }
+
+      - name: Run the worker over the pipe
+        run: |
+          $arguments = @('--app', $env:APP_EXE, '--report', "$env:RUNNER_TEMP\a3a\harness.md")
+          if ($env:TOOL_ID) { $arguments += @('--tool', $env:TOOL_ID) }
+          & "artifacts/elevated/$env:PRODUCT.Elevated.exe" @arguments
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Record the clock after the run
+        if: ${{ !cancelled() }}
+        run: |
+          try { w32tm /query /status | Write-Host } catch { Write-Host "w32tm: $($_.Exception.Message)" }
+          $global:LASTEXITCODE = 0
+      - name: Publish the records
+        if: ${{ !cancelled() }}
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\a3a" -Filter '*.md' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: elevated-records
+          path: ${{ runner.temp }}/a3a/
+          if-no-files-found: ignore
+          retention-days: 14

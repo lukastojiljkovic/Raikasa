@@ -439,6 +439,14 @@ jobs:
           token: desktop
           script: tests/standard-user.ps1
 
+  elevated:
+    # The installed worker over its real pipe, on the package job's installer (elevated.yml).
+    name: Elevated integration
+    needs: [package]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/elevated.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects $/ (rhysd/actionlint#711)
+
   gate:
     # The one check the ruleset requires from this workflow. GitHub reports a job skipped by its
     # own `if:` as a success, and a job skipped because a job it needs failed may not block
@@ -449,7 +457,7 @@ jobs:
     # network.
     name: CI gate
     if: ${{ always() }}
-    needs: [lint, test, scripts, audit, licences, mutation, red-green, fuzz-build, package, standard-user]
+    needs: [lint, test, scripts, audit, licences, mutation, red-green, fuzz-build, package, standard-user, elevated]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The harness of the elevated integration job (.github/workflows/elevated.yml). It acts as the app window: it opens the
+       worker pipe, starts the installed worker and sends tool ids. It is never installed or shipped. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>$(ProductName).Elevated</AssemblyName>
+    <RootNamespace>$(ProductName).Elevated</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\$(ProductName).Core\$(ProductName).Core.csproj" />
+  </ItemGroup>
+
+</Project>

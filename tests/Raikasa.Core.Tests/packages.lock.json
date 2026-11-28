@@ -150,6 +150,12 @@
           "System.ServiceProcess.ServiceController": "[10.0.15, )"
         }
       },
+      "raikasa.elevated": {
+        "type": "Project",
+        "dependencies": {
+          "Raikasa.Core": "[2.0.0, )"
+        }
+      },
       "System.ServiceProcess.ServiceController": {
         "type": "CentralTransitive",
         "requested": "[10.0.15, )",
