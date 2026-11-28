@@ -73,6 +73,12 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # This release line stays on .NET 10: a new major SDK changes the target framework and the
+    # runtime the installer carries, so it takes minor and patch updates only. A new major is a
+    # decision for the repository, not a bump.
+    ignore:
+      - dependency-name: "dotnet-sdk"
+        update-types: ["version-update:semver-major"]
 
   # The CI tools: the locked Semgrep tree in .github/ci-tools/ and markdownlint-cli2 in
   # .github/docs-tools/. "ci(deps)" because they run only in CI.
