@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A progress line from DISM or System File Checker that uses digits from another script, or an app update count too
+  large to read, no longer stops the step with an error.
+
 ## [2.0.0] - 2026-10-08
 
 Refreshify now tells you how your PC is doing and where its disk space went, and its update notes are written to be
