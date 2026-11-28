@@ -49,6 +49,7 @@ public static partial class Winget
         };
     }
 
-    [GeneratedRegex(@"^\((\d+)/(\d+)\)")]
+    // At most nine ASCII digits, so int.Parse cannot overflow or meet the digits of another script.
+    [GeneratedRegex(@"^\(([0-9]{1,9})/([0-9]{1,9})\)")]
     private static partial Regex PackageCounter();
 }

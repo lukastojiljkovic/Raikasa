@@ -112,6 +112,7 @@ public static partial class SfcAnalyzer
 
     private static bool IsRepair(string line) => line.Contains("[SR] Repairing corrupted file", StringComparison.Ordinal);
 
-    [GeneratedRegex(@"\b(\d{1,3})\s?%")]
+    // [0-9], not \d: \d also matches the digits of other scripts, which double.Parse refuses.
+    [GeneratedRegex(@"\b([0-9]{1,3})\s?%")]
     private static partial Regex ProgressPattern();
 }
