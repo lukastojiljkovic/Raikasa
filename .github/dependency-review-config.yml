@@ -64,13 +64,21 @@ deny-packages:
 
 # Advisories this repository accepts (allow_ghsas), each with its reason and the date it is reviewed again.
 allow-ghsas:
-  # mcp 1.29.0, pinned by Semgrep (.github/ci-tools/uv.lock): the StreamableHTTP server transport, which `semgrep scan` never starts. Review by 2027-01-15.
+  # mcp 1.29.0, pinned by Semgrep: the StreamableHTTP server transport, which `semgrep scan` never starts. Review by 2027-01-15.
   - 'GHSA-84m7-p3x7-pcfv'
-  # mcp 1.29.0, pinned by Semgrep (.github/ci-tools/uv.lock): the MCP OAuth client, which `semgrep scan` never starts. Review by 2027-01-15.
+  # mcp 1.29.0, pinned by Semgrep: the MCP OAuth client, which `semgrep scan` never starts. Review by 2027-01-15.
   - 'GHSA-qx49-fqc8-xw99'
-  # mcp 1.29.0, pinned by Semgrep (.github/ci-tools/uv.lock): the MCP HTTP client transports, which `semgrep scan` never starts. Review by 2027-01-15.
+  # mcp 1.29.0, pinned by Semgrep: the MCP HTTP client transports, which `semgrep scan` never starts. Review by 2027-01-15.
   - 'GHSA-5h93-6whr-6q8j'
-  # mcp 1.29.0, pinned by Semgrep (.github/ci-tools/uv.lock): the MCP client's output-schema validation, which `semgrep scan` never starts. Review by 2027-01-15.
+  # mcp 1.29.0, pinned by Semgrep: the MCP client's output-schema validation, which `semgrep scan` never starts. Review by 2027-01-15.
   - 'GHSA-rwrf-2pqf-9j8j'
-  # mcp 1.29.0, pinned by Semgrep (.github/ci-tools/uv.lock): the MCP server's bearer-token check, which `semgrep scan` never starts. Review by 2027-01-15.
+  # mcp 1.29.0, pinned by Semgrep: the MCP server's bearer-token check, which `semgrep scan` never starts. Review by 2027-01-15.
   - 'GHSA-w4fh-qvv9-3v23'
+  # opentelemetry-api 1.37.0, pinned by Semgrep: parses a traceparent header, which no request of this job carries (metrics are off). Review by 2027-01-15.
+  - 'GHSA-mf5v-w3w3-f6cg'
+  # opentelemetry-api 1.37.0, pinned by Semgrep: parses a tracestate header, which no request of this job carries (metrics are off). Review by 2027-01-15.
+  - 'GHSA-xcq7-p3pf-p88h'
+  # wcmatch 8.5.2, pinned by Semgrep: slow matching of a crafted path against a multi-star pattern; the paths are this repository's own tracked files and the patterns are its own ignore rules. Review by 2027-01-15.
+  - 'GHSA-53pm-wgxf-c6qf'
+  # katex 0.16.47 in the docs lint tool: KaTeX's renderer is never called; markdownlint only parses the Markdown. Review by 2027-01-15.
+  - 'GHSA-238p-pmpm-9mq7'

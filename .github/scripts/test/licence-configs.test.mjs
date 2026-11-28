@@ -296,6 +296,68 @@ test("a malformed allow_ghsas entry is refused as a malformed policy, and nothin
   }
 });
 
+// The IgnoredVulns of osv-scanner.toml as id -> { until, reason }. The file writes each entry as one `key = value`
+// line apiece, and a comment line starts with `#`, which is all this reads.
+function osvIgnores(text) {
+  const found = new Map();
+  let current = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith("#")) continue;
+    if (line.trim() === "[[IgnoredVulns]]") {
+      current = {};
+      continue;
+    }
+    const id = /^id = "(.+)"$/.exec(line);
+    const until = /^ignoreUntil = (\d{4}-\d{2}-\d{2})T/.exec(line);
+    const reason = /^reason = "(.*)"$/.exec(line);
+    if (id && current) {
+      current.id = id[1];
+      found.set(id[1], current);
+    } else if (until && current) current.until = until[1];
+    else if (reason && current) current.reason = reason[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+  return found;
+}
+
+// Every way the policy's allow_ghsas and the osv-scanner ignores can part: an advisory in one list only, or its date or reason.
+function ghsaDrift(allow, osv) {
+  const problems = [];
+  const policy = new Map(allow.map((g) => [g.id, g]));
+  for (const id of policy.keys()) if (!osv.has(id)) problems.push(`${id} is in allow_ghsas but not in osv-scanner.toml`);
+  for (const id of osv.keys()) if (!policy.has(id)) problems.push(`${id} is in osv-scanner.toml but not in allow_ghsas`);
+  for (const [id, g] of policy) {
+    const o = osv.get(id);
+    if (!o) continue;
+    if (o.until !== g.until) problems.push(`${id}: allow_ghsas says until ${g.until}, osv-scanner.toml says ${o.until}`);
+    if (o.reason !== g.reason) problems.push(`${id}: the two reasons differ`);
+  }
+  return problems;
+}
+
+test("allow_ghsas and the IgnoredVulns of osv-scanner.toml name the same advisories, each with the same reason and date, so the dependency review and osv-scanner cannot disagree", () => {
+  const path = join(REPO, "osv-scanner.toml");
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const osv = osvIgnores(text);
+  const declared = text.split(/\r?\n/).filter((l) => l.trim() === "[[IgnoredVulns]]").length;
+  assert.equal(osv.size, declared, "every [[IgnoredVulns]] entry must have been read: a key this reader does not know would hide it");
+  assert.deepEqual(ghsaDrift(TEMPLATE.allow_ghsas ?? [], osv), [], "change both lists together: .github/licence-policy.json (allow_ghsas) and osv-scanner.toml, then run licence-configs.mjs --write");
+});
+
+test("the comparison of allow_ghsas with osv-scanner.toml names an advisory in one list only, a different date and a different reason, and passes two equal lists", () => {
+  const toml = (id, until, reason) => `[[IgnoredVulns]]\nid = "${id}"\nignoreUntil = ${until}T00:00:00Z\nreason = "${reason}"\n`;
+  const same = osvIgnores(`# [[IgnoredVulns]]\n# id = "GHSA-aaaa-aaaa-aaaa"\n\n${toml("GHSA-84m7-p3x7-pcfv", "2027-01-15", "a reason")}\n${toml("GHSA-qx49-fqc8-xw99", "2027-01-15", 'it says \\"so\\"')}`);
+  assert.deepEqual([...same.keys()], ["GHSA-84m7-p3x7-pcfv", "GHSA-qx49-fqc8-xw99"], "a commented-out example is not an entry");
+  const mine = [
+    { id: "GHSA-84m7-p3x7-pcfv", reason: "a reason", until: "2027-01-15" },
+    { id: "GHSA-qx49-fqc8-xw99", reason: 'it says "so"', until: "2027-01-15" },
+  ];
+  assert.deepEqual(ghsaDrift(mine, same), []);
+  assert.deepEqual(ghsaDrift(mine.slice(0, 1), same), ["GHSA-qx49-fqc8-xw99 is in osv-scanner.toml but not in allow_ghsas"]);
+  assert.deepEqual(ghsaDrift([...mine, { id: "GHSA-rwrf-2pqf-9j8j", reason: "x", until: "2027-01-15" }], same), ["GHSA-rwrf-2pqf-9j8j is in allow_ghsas but not in osv-scanner.toml"]);
+  assert.deepEqual(ghsaDrift([mine[0], { ...mine[1], until: "2027-02-01" }], same), ["GHSA-qx49-fqc8-xw99: allow_ghsas says until 2027-02-01, osv-scanner.toml says 2027-01-15"]);
+  assert.deepEqual(ghsaDrift([mine[0], { ...mine[1], reason: "another" }], same), ["GHSA-qx49-fqc8-xw99: the two reasons differ"]);
+});
+
 const nugetClarification = (pkg, version, licence, path) => ({ ecosystem: "nuget", package: pkg, version, licence, evidence: "the package's licence file", read: "2026-11-18", licence_file: { path, sha256: SHA } });
 
 test("NuGet clarifications reach nuget-license's override file as { Id, Version, License }, sorted, and no other ecosystem does", () => {
