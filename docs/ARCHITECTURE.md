@@ -305,6 +305,7 @@ per-user link that starts Raikasa without arguments. A second start hands over t
     read-only token and a gate that the bundled .NET runtime is the newest patch of its channel; then, in the
     `release` environment, attests build provenance and the SBOM (CycloneDX), creates a draft release with the
     installer, its SHA-256 and the SBOM, and publishes it. The matching `CHANGELOG.md` section is the release notes.
-  - **Dependabot** for NuGet, the .NET SDK, Actions and the CI tools, with a cooldown. WinUI and Windows App SDK
-    packages move only on patch updates.
+  - **Dependabot** for NuGet, the .NET SDK and Actions, with a cooldown. WinUI and Windows App SDK packages move
+    only on patch updates. The CI tools under `.github/` (Semgrep, markdownlint-cli2) are bumped by hand within the
+    cooldown, because Dependabot cannot open pull requests for files there outside Actions.
 - Legal: MIT `LICENSE`, `TERMS.md` (shown by the installer), `PRIVACY.md`, `THIRD-PARTY-NOTICES.md`, `SECURITY.md`.
