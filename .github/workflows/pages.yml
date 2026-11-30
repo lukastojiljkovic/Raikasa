@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/images/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'docs/images/**', '.github/workflows/pages.yml', '.github/scripts/assemble-site.sh']
   workflow_dispatch:
 
 permissions:
@@ -29,11 +29,10 @@ jobs:
         with:
           persist-credentials: false
 
-      # The site shares docs/images with the README, so each screenshot lives in one place.
+      # The site shares docs/images with the README, so each screenshot lives in one place. The
+      # nightly's link check runs this same script, so the checked site is the published one.
       - name: Assemble the site
-        run: |
-          cp -r site _site
-          cp -r docs/images _site/images
+        run: bash .github/scripts/assemble-site.sh
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
