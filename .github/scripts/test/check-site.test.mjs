@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -239,4 +239,22 @@ test("assemble-site.sh puts docs/images beside site/images in _site/images and n
   const none = assemble({ "site/index.html": "<!doctype html>\n" });
   assert.equal(none.code, 0, none.out);
   assert.deepEqual(none.built, ["index.html"], "no docs/images, nothing added");
+});
+
+// The nightly's link check reads the site as pages.yml publishes it. Both run assemble-site.sh, and the check reads
+// _site, not site/: the screenshots live in docs/images and exist under images/ only in the assembled site, so a
+// check of site/ reports each of them as a missing file. A repository without a site has neither workflow in use.
+const NIGHTLY = join(SCRIPTS, "..", "workflows", "nightly.yml");
+const PAGES = join(SCRIPTS, "..", "workflows", "pages.yml");
+
+test("the nightly's link check reads the site that assemble-site.sh builds, as pages.yml publishes it", { skip: existsSync(NIGHTLY) && existsSync(PAGES) ? false : "no nightly.yml or pages.yml" }, () => {
+  const nightly = readFileSync(NIGHTLY, "utf8");
+  const pages = readFileSync(PAGES, "utf8");
+  assert.match(pages, /^\s+(?:- )?run: bash \.github\/scripts\/assemble-site\.sh$/m, "pages.yml assembles the site with the shared script");
+  assert.doesNotMatch(pages, /\bcp -r site\b/, "pages.yml has no copy of its own that could drift from the script");
+  const assembled = nightly.search(/\bbash \.github\/scripts\/assemble-site\.sh\b/);
+  const checked = nightly.search(/lychee" [^\n]*"_site\/\*\*\/\*\.html"/);
+  assert.ok(assembled >= 0, "the nightly assembles the site with the shared script");
+  assert.ok(checked > assembled, "the nightly checks _site/**/*.html, after the script has built it");
+  assert.doesNotMatch(nightly, /lychee" [^\n]*"site\/\*\*\/\*\.html"/, "the nightly does not check the unassembled site/");
 });
