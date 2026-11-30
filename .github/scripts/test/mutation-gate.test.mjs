@@ -309,3 +309,143 @@ test("guard: the first ratchet file is accepted, and its values must be whole pe
     assert.match(r.out, /whole percent/);
   }
 });
+
+// The adoption: the one pull request that adds "adopted" (the URL of the nightly run on main) and "adopted_floor"
+// may lower a value, to the floor it records, and never again after it.
+const RUN = "https://github.com/lukastojiljkovic/Raikasa/actions/runs/46259094265";
+const ratchet = (obj) => `${JSON.stringify(obj, null, 2)}\n`;
+const adopted = (percent, floor, extra = {}) => ratchet({ percent, adopted: RUN, adopted_floor: { percent: floor }, ...extra });
+
+test("guard: the one pull request that adopts the ratchet may lower it to the recorded floor", () => {
+  const r = ratchetRepo('{ "percent": 80 }\n', adopted(66, 66));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /adopted/);
+  assert.match(r.out, /"percent" 80% to 66%/);
+});
+
+test("guard: lowering without \"adopted\" is refused", () => {
+  const r = ratchetRepo('{ "percent": 80 }\n', '{ "percent": 66 }\n');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /only in the one pull request that adds "adopted"/);
+});
+
+test("guard: \"adopted\" must be the URL of a run, and sits beside \"adopted_floor\"", () => {
+  const bad = [
+    "http://github.com/lukastojiljkovic/Raikasa/actions/runs/46259094265",
+    "https://example.com/lukastojiljkovic/Raikasa/actions/runs/46259094265",
+    "https://github.com/lukastojiljkovic/Raikasa/actions/runs/",
+    "https://github.com/lukastojiljkovic/Raikasa/actions/runs/0",
+    "https://github.com/lukastojiljkovic/Raikasa/actions/runs/46259094265/job/1",
+    "https://github.com/lukastojiljkovic/Raikasa/actions/runs/46259094265/",
+    "https://github.com/lukastojiljkovic/Raikasa/pull/29",
+    "46259094265",
+    "",
+  ];
+  for (const url of bad) {
+    const r = ratchetRepo('{ "percent": 80 }\n', ratchet({ percent: 66, adopted: url, adopted_floor: { percent: 66 } }));
+    assert.equal(r.code, 1, `${url}: ${r.out}`);
+    assert.match(r.out, /"adopted" must be the URL of a nightly run/);
+  }
+  const number = ratchetRepo('{ "percent": 80 }\n', ratchet({ percent: 66, adopted: 46259094265, adopted_floor: { percent: 66 } }));
+  assert.equal(number.code, 1, number.out);
+  assert.match(number.out, /"adopted" must be the URL of a nightly run/);
+  const noFloor = ratchetRepo('{ "percent": 80 }\n', ratchet({ percent: 66, adopted: RUN }));
+  assert.equal(noFloor.code, 1, noFloor.out);
+  assert.match(noFloor.out, /written together/);
+  const noUrl = ratchetRepo('{ "percent": 80 }\n', ratchet({ percent: 66, adopted_floor: { percent: 66 } }));
+  assert.equal(noUrl.code, 1, noUrl.out);
+  assert.match(noUrl.out, /written together/);
+});
+
+test("guard: a lowered value must equal the floor recorded for it", () => {
+  for (const [value, floor] of [[65, 66], [67, 66], [66, 67], [66, 65]]) {
+    const r = ratchetRepo('{ "percent": 80 }\n', adopted(value, floor));
+    assert.equal(r.code, 1, `${value} against ${floor}: ${r.out}`);
+    assert.match(r.out, new RegExp(`recorded for it in "adopted_floor" is ${floor}%`));
+  }
+  const missing = ratchetRepo('{ "percent": 80 }\n', ratchet({ percent: 66, adopted: RUN, adopted_floor: {} }));
+  assert.equal(missing.code, 1, missing.out);
+  assert.match(missing.out, /"adopted_floor" holds no floor for "percent"/);
+});
+
+test("guard: \"adopted_floor\" holds whole percents of keys that exist", () => {
+  for (const [floors, pattern] of [
+    [{ percent: 66.5 }, /whole percent from 0 to 100 for "percent"/],
+    [{ percent: "66" }, /whole percent from 0 to 100 for "percent"/],
+    [{ python: 66 }, /names "python", which is not a ratchet key/],
+    [{ adopted: 66 }, /names "adopted", which is not a ratchet key/],
+    [[66], /must be an object of whole percents/],
+    ["66", /must be an object of whole percents/],
+  ]) {
+    const r = ratchetRepo('{ "percent": 80 }\n', ratchet({ percent: 66, adopted: RUN, adopted_floor: floors }));
+    assert.equal(r.code, 1, `${JSON.stringify(floors)}: ${r.out}`);
+    assert.match(r.out, pattern);
+  }
+});
+
+test("guard: once adopted, the record cannot be removed or changed", () => {
+  const base = adopted(66, 66);
+  const removed = ratchetRepo(base, '{ "percent": 66 }\n');
+  assert.equal(removed.code, 1, removed.out);
+  assert.match(removed.out, /"adopted" is removed/);
+  assert.match(removed.out, /"adopted_floor" is removed/);
+  const url = ratchetRepo(base, ratchet({ percent: 66, adopted: "https://github.com/lukastojiljkovic/Raikasa/actions/runs/46259094266", adopted_floor: { percent: 66 } }));
+  assert.equal(url.code, 1, url.out);
+  assert.match(url.out, /"adopted" is changed/);
+  const floor = ratchetRepo(base, adopted(66, 70));
+  assert.equal(floor.code, 1, floor.out);
+  assert.match(floor.out, /"adopted_floor" is changed/);
+  const half = ratchetRepo(base, ratchet({ percent: 66, adopted_floor: { percent: 66 } }));
+  assert.equal(half.code, 1, half.out);
+  assert.match(half.out, /written together/);
+  // Written in another key order, the same record is the same record.
+  const reordered = ratchetRepo(adopted(66, 66, {}), ratchet({ adopted_floor: { percent: 66 }, adopted: RUN, percent: 70 }));
+  assert.equal(reordered.code, 0, reordered.out);
+});
+
+test("guard: after the adoption nothing is lowered, even with a new record to justify it", () => {
+  const plain = ratchetRepo(adopted(66, 66), adopted(60, 66));
+  assert.equal(plain.code, 1, plain.out);
+  assert.match(plain.out, /"percent" is lowered from 66% to 60%, after the ratchet was adopted from https:\/\/github\.com\//);
+  const rewritten = ratchetRepo(adopted(66, 66), ratchet({ percent: 60, adopted: RUN, adopted_floor: { percent: 60 } }));
+  assert.equal(rewritten.code, 1, rewritten.out);
+  assert.match(rewritten.out, /"adopted_floor" is changed/);
+  assert.match(rewritten.out, /after the ratchet was adopted/);
+  assert.equal(ratchetRepo(adopted(66, 66), adopted(70, 66)).code, 0, "a ratchet adopted once still rises");
+});
+
+test("guard: in a repository with two keys, only a lowered key needs its floor, and no key is removed", () => {
+  const base = ratchet({ percent: 80, python: 90 });
+  const ok = ratchetRepo(base, ratchet({ percent: 66, python: 90, adopted: RUN, adopted_floor: { percent: 66 } }));
+  assert.equal(ok.code, 0, ok.out);
+  const noFloorForPython = ratchetRepo(base, ratchet({ percent: 66, python: 70, adopted: RUN, adopted_floor: { percent: 66 } }));
+  assert.equal(noFloorForPython.code, 1, noFloorForPython.out);
+  assert.match(noFloorForPython.out, /"adopted_floor" holds no floor for "python"/);
+  const both = ratchetRepo(base, ratchet({ percent: 66, python: 70, adopted: RUN, adopted_floor: { percent: 66, python: 70 } }));
+  assert.equal(both.code, 0, both.out);
+  const removed = ratchetRepo(base, ratchet({ percent: 66, adopted: RUN, adopted_floor: { percent: 66 } }));
+  assert.equal(removed.code, 1, removed.out);
+  assert.match(removed.out, /"python" \(90%\) is removed/);
+});
+
+test("guard: a pull request may add \"adopted\" without lowering anything", () => {
+  const r = ratchetRepo('{ "percent": 80 }\n', adopted(80, 80));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /no value lowered/);
+});
+
+test("the nightly gate reads a ratchet file with an adoption record, and \"adopted\" is not a key to gate by", () => {
+  const files = { "r.json": stryker(["Killed", "Killed", "Survived"]), ".github/mutation-ratchet.json": adopted(66, 66) };
+  const ok = score(files, ["--format", "stryker", "--report", "r.json", "--ratchet", ".github/mutation-ratchet.json"]);
+  assert.equal(ok.code, 0, ok.out);
+  assert.match(ok.out, /ratchet 66%/);
+  assert.match(ok.outputs, /threshold=66/);
+  assert.match(ok.outputs, /floor=66/);
+  for (const key of ["adopted", "adopted_floor"]) {
+    const r = score(files, ["--format", "stryker", "--report", "r.json", "--ratchet", ".github/mutation-ratchet.json", "--key", key]);
+    assert.equal(r.code, 2, r.out);
+    assert.match(r.out, new RegExp(`has no "${key}" key`));
+  }
+  const bad = score({ ...files, ".github/mutation-ratchet.json": ratchet({ percent: 66, adopted: "nope", adopted_floor: { percent: 66 } }) }, ["--format", "stryker", "--report", "r.json", "--ratchet", ".github/mutation-ratchet.json"]);
+  assert.equal(bad.code, 1, bad.out);
+});

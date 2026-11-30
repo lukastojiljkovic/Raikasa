@@ -7,7 +7,8 @@
 //             threshold: --min on pull requests, or the ratchet file at night.
 //   patterns  turns a pull request's changed source files into the names the tool
 //             selects mutants by: mutmut's module patterns, PIT's target classes.
-//   guard     refuses a pull request that lowers the ratchet file or removes a key.
+//   guard     refuses a pull request that lowers the ratchet file or removes a key, except
+//             the one pull request that adopts the ratchet (see the end of this comment).
 //
 // The score is detected / judged. Detected: killed and timed out (Stryker's
 // convention). Judged: detected plus the mutants that no test noticed (survived,
@@ -34,6 +35,17 @@
 // The ratchet file is a flat JSON object of whole percents, {"percent": 80}, with one
 // key per stack where a repository has two. Outputs for later steps: score (one
 // decimal), floor (whole percent, rounded down) and threshold.
+//
+// Adoption, once. A repository starts at the template's 80, and its first nightly on main
+// measures the real score, which may be lower. The one pull request that adds "adopted" may
+// lower a key, to that floor and no further. "adopted" is the URL of the nightly run
+// (https://github.com/<owner>/<repo>/actions/runs/<id>), and "adopted_floor" holds, for each
+// lowered key, the whole-percent floor of the score the run measured; the new value must
+// equal it:
+//   {"percent": 66, "adopted": "https://github.com/o/r/actions/runs/1", "adopted_floor": {"percent": 66}}
+// The guard runs offline, so it cannot read the run. It holds each lowered value to the floor
+// recorded beside the URL, and the reviewer compares that floor with the run at the URL. Once
+// the base has "adopted", neither key can be removed or changed and no value can be lowered.
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -243,6 +255,15 @@ function patterns(values) {
   process.exit(0);
 }
 
+const ADOPTED = "adopted";
+const ADOPTED_FLOOR = "adopted_floor";
+const RUN_URL = /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+\/actions\/runs\/[1-9][0-9]*$/;
+const isPercent = (v) => Number.isInteger(v) && v >= 0 && v <= 100;
+// The keys that hold a percent: every key but the two that record the adoption.
+const percentKeys = (data) => Object.keys(data).filter((k) => k !== ADOPTED && k !== ADOPTED_FLOOR);
+// One text for a value, whatever the order of an object's keys, to compare two records.
+const canon = (v) => JSON.stringify(v !== null && typeof v === "object" ? Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)) : v);
+
 function readRatchet(text, where) {
   let data;
   try {
@@ -251,8 +272,21 @@ function readRatchet(text, where) {
     fail(1, `${where}: not valid JSON (${e.message})`);
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) fail(1, `${where}: must be a JSON object of whole percents`);
-  for (const [k, v] of Object.entries(data)) {
-    if (!Number.isInteger(v) || v < 0 || v > 100) fail(1, `${where}: "${k}" must be a whole percent from 0 to 100, not ${JSON.stringify(v)}`);
+  for (const k of percentKeys(data)) {
+    if (!isPercent(data[k])) fail(1, `${where}: "${k}" must be a whole percent from 0 to 100, not ${JSON.stringify(data[k])}`);
+  }
+  if ((ADOPTED in data) !== (ADOPTED_FLOOR in data)) fail(1, `${where}: "${ADOPTED}" and "${ADOPTED_FLOOR}" are written together, or not at all`);
+  if (ADOPTED in data) {
+    const url = data[ADOPTED];
+    if (typeof url !== "string" || !RUN_URL.test(url)) {
+      fail(1, `${where}: "${ADOPTED}" must be the URL of a nightly run, https://github.com/<owner>/<repo>/actions/runs/<id>, not ${JSON.stringify(url)}`);
+    }
+    const floors = data[ADOPTED_FLOOR];
+    if (!floors || typeof floors !== "object" || Array.isArray(floors)) fail(1, `${where}: "${ADOPTED_FLOOR}" must be an object of whole percents, one for each lowered key`);
+    for (const [k, v] of Object.entries(floors)) {
+      if (!percentKeys(data).includes(k)) fail(1, `${where}: "${ADOPTED_FLOOR}" names "${k}", which is not a ratchet key`);
+      if (!isPercent(v)) fail(1, `${where}: "${ADOPTED_FLOOR}" must hold a whole percent from 0 to 100 for "${k}", not ${JSON.stringify(v)}`);
+    }
   }
   return data;
 }
@@ -273,7 +307,7 @@ function score(values) {
   } else {
     if (!existsSync(values.ratchet)) fail(2, `the ratchet file ${values.ratchet} does not exist`);
     const ratchet = readRatchet(readFileSync(values.ratchet, "utf8"), values.ratchet);
-    if (!(values.key in ratchet)) fail(2, `${values.ratchet} has no "${values.key}" key`);
+    if (!percentKeys(ratchet).includes(values.key)) fail(2, `${values.ratchet} has no "${values.key}" key`);
     threshold = ratchet[values.key];
   }
 
@@ -342,19 +376,43 @@ function guard(values) {
   const before = show(values.base, values.file);
   const after = show(values.head, values.file);
   const problems = [];
+  const adopting = []; // each lowering the adoption accepts, for the summary
   if (after === null) {
     if (before !== null) problems.push(`${values.file} is deleted; the ratchet may only rise`);
   } else {
     const head = readRatchet(after, `${values.file} on the head`);
     if (before !== null) {
       const base = readRatchet(before, `${values.file} on the base`);
-      for (const [k, v] of Object.entries(base)) {
-        if (!(k in head)) problems.push(`"${k}" (${v}%) is removed; the ratchet may only rise`);
-        else if (head[k] < v) problems.push(`"${k}" is lowered from ${v}% to ${head[k]}%; the ratchet may only rise`);
+      const lowered = [];
+      for (const k of percentKeys(base)) {
+        if (!(k in head)) problems.push(`"${k}" (${base[k]}%) is removed; the ratchet may only rise`);
+        else if (head[k] < base[k]) lowered.push(k);
+      }
+      const said = (k) => `"${k}" is lowered from ${base[k]}% to ${head[k]}%`;
+      if (ADOPTED in base) {
+        // The adoption is made once: its record stays as written, and nothing is lowered after it.
+        for (const r of [ADOPTED, ADOPTED_FLOOR]) {
+          if (!(r in head)) problems.push(`"${r}" is removed; the record of the adoption stays as it was written`);
+          else if (canon(head[r]) !== canon(base[r])) problems.push(`"${r}" is changed; the record of the adoption stays as it was written`);
+        }
+        for (const k of lowered) problems.push(`${said(k)}, after the ratchet was adopted from ${base[ADOPTED]}; the ratchet may only rise`);
+      } else if (lowered.length && !(ADOPTED in head)) {
+        for (const k of lowered) problems.push(`${said(k)}; a value may be lowered only in the one pull request that adds "${ADOPTED}" (the URL of the nightly run on main) and "${ADOPTED_FLOOR}"`);
+      } else {
+        for (const k of lowered) {
+          const floor = head[ADOPTED_FLOOR][k];
+          if (floor === undefined) problems.push(`${said(k)}, but "${ADOPTED_FLOOR}" holds no floor for "${k}"`);
+          else if (floor !== head[k]) problems.push(`${said(k)}, but the floor recorded for it in "${ADOPTED_FLOOR}" is ${floor}%; a lowered value must equal that floor`);
+          else adopting.push(`"${k}" ${base[k]}% to ${head[k]}%`);
+        }
       }
     }
   }
-  const summary = problems.length ? `FAIL: ${problems.join("; ")}.` : `${values.file}: no value lowered.`;
+  const summary = problems.length
+    ? `FAIL: ${problems.join("; ")}.`
+    : adopting.length
+      ? `${values.file}: adopted from the run at the URL it records; lowered to the measured floor: ${adopting.join(", ")}.`
+      : `${values.file}: no value lowered.`;
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Mutation ratchet\n\n${summary}\n`);
   process.exit(problems.length ? 1 : 0);
