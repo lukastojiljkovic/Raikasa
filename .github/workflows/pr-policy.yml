@@ -97,7 +97,10 @@ jobs:
         run: node .github/scripts/check-hygiene.mjs --profile app
 
       # The mutation ratchet only rises (engineering standard, section 7.3): a pull
-      # request that lowers .github/mutation-ratchet.json, or removes a key, fails.
+      # request that lowers .github/mutation-ratchet.json, or removes a key, fails. The one
+      # exception is the adoption: the pull request that adds "adopted" (the URL of the first
+      # nightly run on main) may lower a value to the floor that run measured, recorded in
+      # "adopted_floor"; after it, nothing is lowered and the record is never changed.
       - name: Mutation ratchet is not lowered
         if: ${{ !cancelled() }}
         env:

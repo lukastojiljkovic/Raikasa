@@ -1,1 +1,5 @@
-{ "percent": 80 }
+{
+  "percent": 66,
+  "adopted": "https://github.com/lukastojiljkovic/Raikasa/actions/runs/46259094265",
+  "adopted_floor": { "percent": 66 }
+}
