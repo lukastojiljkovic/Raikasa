@@ -238,15 +238,18 @@ jobs:
       # External links break without a commit here, so they are checked at night. The token is the
       # job's read-only one, so github.com links are not refused by the anonymous rate limit.
       # --root-dir resolves a link that starts with "/" against the site, as ci-site.yml does.
+      # lychee's own retries (max_retries and retry_wait_time, set once in lychee.toml) cover a timeout,
+      # a reset connection and HTTP 429 only; a transient 503 fails on its first answer. So retry.sh runs
+      # the whole check up to three times, a minute apart: a link that is really broken fails all three.
       - name: External links of the site
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: '"$RUNNER_TEMP/lychee" --no-progress --max-retries 3 --root-dir "$PWD/_site" "_site/**/*.html"'
+        run: 'bash .github/scripts/retry.sh 3 60 "$RUNNER_TEMP/lychee" --no-progress --root-dir "$PWD/_site" "_site/**/*.html"'
       - name: External links of the docs
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: '"$RUNNER_TEMP/lychee" --no-progress --max-retries 3 --exclude-path internal "**/*.md"'
+        run: 'bash .github/scripts/retry.sh 3 60 "$RUNNER_TEMP/lychee" --no-progress --exclude-path internal "**/*.md"'
 
   report:
     name: Report the night
