@@ -211,3 +211,6 @@ Trademarks: see [TRADEMARKS.md](TRADEMARKS.md). Windows is a trademark of the Mi
 ## License
 
 [MIT](LICENSE) © 2026 Luka Stojiljkovic
+
+The app icon (`src/Raikasa/Assets/icon-source.svg` and the images made from it) is licensed under
+[CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [TRADEMARKS.md](TRADEMARKS.md).
