@@ -1,2 +1,11 @@
 # Links inside release-notes.md are placeholders that release.yml fills in; they are not links to check.
 exclude = ['%7B%7B', '[{][{]']
+
+# The one place lychee's retries are set: a command-line flag would override it, so no workflow passes
+# --max-retries. lychee 0.24.2 retries a request that timed out, a connection that was reset and an HTTP 429
+# answer (lychee-lib/src/retry.rs), waiting retry_wait_time seconds at first and twice as long after each
+# failure. The default of 1 second gives 1 + 2 + 4 = 7 seconds in all, too short for a host that is rate
+# limiting; 5 gives 5 + 10 + 20 = 35 seconds. A 503 or any other rejected status is not retried by lychee, so
+# nightly.yml runs the whole check again through retry.sh. No status is accepted as valid.
+max_retries = 3
+retry_wait_time = 5
