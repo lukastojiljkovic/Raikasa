@@ -498,6 +498,30 @@ jobs:
           [ "$(cargo about --version | tr -d '\r')" = "cargo-about 0.9.3" ]
           cargo install --list | tr -d '\r' | grep -qx 'cargo-auditable v0.7.7:'
 
+  ps-modules:
+    # The Windows PowerShell 5.1 modules that the app's PowerShell uses (the scripts in
+    # src/Raikasa.Core/Scripts and the inline commands of the catalog), imported one by one on
+    # windows-2025, so that a module the image lacks fails this job by name. The table shows
+    # each module's version and folder on the image.
+    name: Windows PowerShell modules
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Import each module in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $names = @('ConfigDefender', 'DeliveryOptimization', 'Appx', 'Dism', 'Microsoft.PowerShell.Utility',
+            'Microsoft.PowerShell.Management', 'Storage', 'CimCmdlets')
+          $PSVersionTable.PSVersion.ToString()
+          foreach ($name in $names) {
+            Write-Output "Import-Module $name"
+            Import-Module -Name $name -ErrorAction Stop
+          }
+          Get-Module -Name $names | Sort-Object -Property Name, Version |
+            Format-Table -AutoSize -Property Name, Version, ModuleBase | Out-String -Width 4096
+
   gate:
     # The one check the ruleset requires from this workflow. GitHub reports a job skipped by its
     # own `if:` as a success, and a job skipped because a job it needs failed may not block
@@ -508,7 +532,7 @@ jobs:
     # network.
     name: CI gate
     if: ${{ always() }}
-    needs: [lint, test, scripts, audit, licences, mutation, red-green, fuzz-build, package, standard-user, elevated, rust-toolchain]
+    needs: [lint, test, scripts, audit, licences, mutation, red-green, fuzz-build, package, standard-user, elevated, rust-toolchain, ps-modules]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
