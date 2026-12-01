@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+#
+# The pinned Rust toolchain for x86_64-pc-windows-gnullvm, linked with llvm-mingw, never with
+# the runner's MSVC (PG-D10, PG-D36).
+# - It sets the gnullvm host, so that build scripts are linked with llvm-mingw too.
+# - It installs the toolchain that rust-toolchain.toml in `toolchain-directory` pins and makes it
+#   the default, so that cargo anywhere in the job (a tool's `cargo install`, cargo-deny's
+#   `cargo metadata`) uses it, never the runner's own stable.
+# - It puts llvm-mingw 20261104, the release asset pinned by URL and SHA-256 (ledger seq 9), first
+#   on PATH, ahead of the runner's own MinGW and Strawberry Perl compilers.
+# The steps are the template's (knowledge/templates/repo ci-rust.yml, &rust-gnullvm and
+# &llvm-mingw).
+
+name: Rust for the gnullvm host
+description: Sets the gnullvm Rust host, installs the pinned toolchain as the default and puts the pinned llvm-mingw first on PATH.
+
+inputs:
+  toolchain-directory:
+    description: The folder whose rust-toolchain.toml pins the toolchain.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Rust for the gnullvm host (PG-D10)
+      shell: bash
+      env:
+        TOOLCHAIN_DIRECTORY: ${{ inputs.toolchain-directory }}
+      run: |
+        cd "$TOOLCHAIN_DIRECTORY"
+        rustup set default-host x86_64-pc-windows-gnullvm
+        rustup toolchain install # reads rust-toolchain.toml
+        toolchain="$(rustup show active-toolchain | cut -d ' ' -f 1)"
+        rustup default "$toolchain"
+        rustc -vV
+        if ! rustc -vV | tr -d '\r' | grep -qx 'host: x86_64-pc-windows-gnullvm'; then
+          echo "::error::the toolchain host is not x86_64-pc-windows-gnullvm (PG-D10)"; exit 1
+        fi
+    - name: llvm-mingw 20261104 (PG-D10; ledger seq 9)
+      shell: pwsh
+      env:
+        LLVM_MINGW_URL: https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-x86_64.zip
+        LLVM_MINGW_SHA256: 552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f
+        LLVM_MINGW_DIR: llvm-mingw-20261104-ucrt-x86_64
+      # The one line written to GITHUB_PATH is RUNNER_TEMP and the constant folder above, never
+      # a value from the event; zizmor cannot see the callers' triggers from a composite action.
+      run: | # zizmor: ignore[github-env]
+        $zip = Join-Path $env:RUNNER_TEMP 'llvm-mingw.zip'
+        Invoke-WebRequest -Uri $env:LLVM_MINGW_URL -OutFile $zip
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+        if ($hash -ne $env:LLVM_MINGW_SHA256) {
+          Write-Output "::error::llvm-mingw zip SHA-256 is $hash, expected $env:LLVM_MINGW_SHA256"
+          exit 1
+        }
+        Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+        Join-Path $env:RUNNER_TEMP "$env:LLVM_MINGW_DIR\bin" | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_PATH
