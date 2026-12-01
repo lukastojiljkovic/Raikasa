@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Raikasa app icon, drawn from scratch as SVG source. It is the source of Raikasa.ico, AppIcon.png and site/icon.png.
+  SPDX-FileCopyrightText: 2026 Luka Stojiljkovic
+  SPDX-License-Identifier: CC-BY-SA-4.0
+  The licence gives no right to the name or the icon as a mark; see TRADEMARKS.md.
+  The artwork sits on a 16-unit grid, so that the 16 px render lands on whole pixels. It uses no font, no text and no
+  third-party art.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Raikasa</title>
+  <desc>A blue rounded tile with a ring split into a white arc and an amber arc of equal length.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#2c7be8"/>
+      <stop offset="1" stop-color="#123f9c"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="url(#tile)"/>
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="url(#gloss)"/>
+  <g fill="none" stroke-width="32" stroke-linecap="round">
+    <path d="M64.02 129.51A64 64 0 0 1 161.30 73.34" stroke="#ffffff"/>
+    <path d="M191.98 126.49A64 64 0 0 1 94.70 182.66" stroke="#ffd45c"/>
+  </g>
+</svg>

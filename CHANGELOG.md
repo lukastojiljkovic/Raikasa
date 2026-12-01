@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Raikasa has a new icon.
+
 ### Fixed
 
 - A progress line from DISM or System File Checker that uses digits from another script, or an app update count too

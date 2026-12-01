@@ -16,6 +16,13 @@ These rules need no permission from anyone.
 3. Nobody uses the name or the logo so that it suggests a product is Raikasa, or is endorsed by its author. A product,
    company or domain name built on "Raikasa" usually does that.
 
+## The icon
+
+The icon was drawn for Raikasa from scratch. Its source is `src/Raikasa/Assets/icon-source.svg`, and `Raikasa.ico`,
+`AppIcon.png` and `site/icon.png` are made from it. The icon is licensed under
+[CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/). That licence covers copyright only: section 2(b)(2) of it
+says that trademark rights are not licensed, so the rules above apply to the icon as a logo.
+
 ## Others' marks
 
 Windows and Microsoft Defender are trademarks of the Microsoft group of companies. Raikasa isn't affiliated with,
