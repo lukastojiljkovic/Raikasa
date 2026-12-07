@@ -59,7 +59,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         if: ${{ github.event.repository.visibility == 'public' }}
         with:
           egress-policy: block
@@ -109,7 +109,7 @@ jobs:
         with:
           global-json-file: global.json
       # No Actions cache in a job whose output ships: setup-node's package-manager-cache defaults to true.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -174,7 +174,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         if: ${{ github.event.repository.visibility == 'public' }}
         with:
           egress-policy: block
@@ -192,7 +192,7 @@ jobs:
           persist-credentials: false
       # Syft reads every lock file in the tree, packages.lock.json included. Syft 1.54.0 comes from
       # install-action's checksummed manifest (its pinned SHA lists 1.54.0 with a SHA-256 per target).
-      - uses: taiki-e/install-action@893d6ee8d714b6c7dfe2bcd94e5759e9a7958a7e # v2.90.10
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: syft@1.54.0
       - name: Scan the tree

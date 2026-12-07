@@ -55,7 +55,7 @@ jobs:
     outputs:
       public: ${{ steps.v.outputs.public }}
     steps:
-      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         if: ${{ github.event.repository.visibility == 'public' }} # false on a schedule, whose payload has no repository
         with:
           egress-policy: block
@@ -97,7 +97,7 @@ jobs:
           - { language: actions, os: ubuntu-24.04, build-mode: none }
           - { language: csharp, os: windows-2025, build-mode: manual }
     steps:
-      - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         if: ${{ runner.os == 'Linux' && needs.visibility.outputs.public == 'true' }}
         with:
           egress-policy: block
